@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'colors.dart';
+import 'game_service.dart';
 
 class JoinRoomScreen extends StatefulWidget {
   const JoinRoomScreen({super.key});
@@ -9,14 +10,62 @@ class JoinRoomScreen extends StatefulWidget {
 }
 
 class _JoinRoomScreenState extends State<JoinRoomScreen> {
-  final TextEditingController _usernameController = TextEditingController(text: 'BattleJohn');
-  final TextEditingController _roomIdController = TextEditingController(text: '1834');
+  final TextEditingController _usernameController =
+      TextEditingController(text: 'BattleJohn');
+  final TextEditingController _roomIdController =
+      TextEditingController();
+  bool _isLoading = false;
 
   @override
   void dispose() {
     _usernameController.dispose();
     _roomIdController.dispose();
     super.dispose();
+  }
+
+  Future<void> _joinRoom() async {
+    final uname = _usernameController.text.trim();
+    final rId = _roomIdController.text.trim();
+
+    if (uname.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter a username'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+    if (rId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter a room ID'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      await GameService().joinRoom(uname, rId);
+
+      if (!mounted) return;
+      Navigator.pushNamed(
+        context,
+        '/lobby',
+        arguments: {
+          'username': uname,
+          'roomId': rId,
+          'isHost': false,
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -27,7 +76,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         height: double.infinity,
         decoration: BoxDecoration(
           color: AppColors.background,
-          image: DecorationImage(
+          image: const DecorationImage(
             image: AssetImage('assets/images/background.png'),
             fit: BoxFit.cover,
           ),
@@ -40,18 +89,12 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context);
-                    },
-                    child: Icon(
-                      Icons.arrow_back_ios,
-                      color: AppColors.black,
-                      size: 32,
-                    ),
+                    onTap: () => Navigator.pop(context),
+                    child: const Icon(Icons.arrow_back_ios,
+                        color: AppColors.black, size: 32),
                   ),
                 ),
               ),
-              
               Expanded(
                 child: Center(
                   child: Container(
@@ -64,7 +107,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        const Text(
                           'JOIN ROOM',
                           style: TextStyle(
                             fontSize: 21,
@@ -73,122 +116,66 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                             letterSpacing: 1.5,
                           ),
                         ),
-                        
                         const SizedBox(height: 40),
-                        
-                        Align(
+                        const Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
-                            'USERNAME',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.white,
-                              letterSpacing: 1,
-                            ),
-                          ),
+                          child: Text('USERNAME',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.white,
+                                  letterSpacing: 1)),
                         ),
-                        
                         const SizedBox(height: 8),
-                        
                         TextField(
                           controller: _usernameController,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: AppColors.gray,
-                          ),
+                          style: const TextStyle(
+                              fontSize: 16, color: AppColors.gray),
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: AppColors.background,
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide.none,
-                            ),
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide.none),
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
+                                horizontal: 16, vertical: 16),
                             hintText: 'Enter username',
                             hintStyle: TextStyle(
-                              color: AppColors.gray.withOpacity(0.5),
-                            ),
+                                color: AppColors.gray.withOpacity(0.5)),
                           ),
                         ),
-                        
                         const SizedBox(height: 24),
-                        
-                        Align(
+                        const Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
-                            'ROOM ID',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.white,
-                              letterSpacing: 1,
-                            ),
-                          ),
+                          child: Text('ROOM ID',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.white,
+                                  letterSpacing: 1)),
                         ),
-                        
                         const SizedBox(height: 8),
-                        
                         TextField(
                           controller: _roomIdController,
                           keyboardType: TextInputType.number,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: AppColors.gray,
-                          ),
+                          style: const TextStyle(
+                              fontSize: 16, color: AppColors.gray),
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: AppColors.background,
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide.none,
-                            ),
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide.none),
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
-                            hintText: 'Enter room ID',
+                                horizontal: 16, vertical: 16),
+                            hintText: 'Enter room ID (contoh: 7)',
                             hintStyle: TextStyle(
-                              color: AppColors.gray.withOpacity(0.5),
-                            ),
+                                color: AppColors.gray.withOpacity(0.5)),
                           ),
                         ),
                         const SizedBox(height: 40),
-                        
                         GestureDetector(
-                          onTap: () {
-                            if (_usernameController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Please enter a username'),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              return;
-                            }
-                            
-                            if (_roomIdController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Please enter a room ID'),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              return;
-                            }
-                            
-                            Navigator.pushNamed(
-                              context,
-                              '/lobby',
-                              arguments: {
-                                'username': _usernameController.text.trim(),
-                                'roomId': _roomIdController.text.trim(),
-                              },
-                            );
-                          },
+                          onTap: _isLoading ? null : _joinRoom,
                           child: Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -196,16 +183,26 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                               color: AppColors.background,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Text(
-                              'JOIN',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.gray,
-                                letterSpacing: 1.5,
-                              ),
-                            ),
+                            child: _isLoading
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.gray),
+                                    ),
+                                  )
+                                : const Text(
+                                    'JOIN',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.gray,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],

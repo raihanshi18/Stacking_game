@@ -2,16 +2,14 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:math';
 import 'colors.dart';
-
+import 'game_service.dart';
 
 class Block {
   final double x;
   final double width;
   final Color color;
-
   const Block({required this.x, required this.width, required this.color});
 }
-
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
@@ -42,22 +40,19 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   bool _gameOver = false;
 
   int _score = 0;
+  int _lastSentScore = -1; // track score terakhir yang dikirim ke server
 
   bool _isCountingDown = false;
   int _countdownValue = 3;
   Timer? _countdownTimer;
 
-  final List<Color> _palette = const [
-    Color(0xFFFFE7E7),
-    Color(0xFFFFCFCF),
-    Color(0xFFFFB5B5),
-    Color(0xFFE8A0A0),
-    Color(0xFF928282),
-    Color(0xFFB5A0A0),
-    Color(0xFFD4BEBE),
-    Color(0xFFF5DADA),
-  ];
+  StreamSubscription? _wsSub;
 
+  final List<Color> _palette = const [
+    Color(0xFFFFE7E7), Color(0xFFFFCFCF), Color(0xFFFFB5B5),
+    Color(0xFFE8A0A0), Color(0xFF928282), Color(0xFFB5A0A0),
+    Color(0xFFD4BEBE), Color(0xFFF5DADA),
+  ];
   int _colorIndex = 0;
 
   Color get _nextColor {
@@ -73,24 +68,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   bool _showPerfect = false;
   String _perfectText = '';
 
-
   @override
   void initState() {
     super.initState();
 
     _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
+        vsync: this, duration: const Duration(milliseconds: 300));
     _shakeAnim = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _shakeController, curve: Curves.elasticIn),
-    );
+        CurvedAnimation(parent: _shakeController, curve: Curves.elasticIn));
 
     _dropController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
+        vsync: this, duration: const Duration(milliseconds: 150));
     _dropAnim = Tween<double>(begin: 0, end: 1).animate(_dropController);
+
+    _wsSub = GameService().events.listen((msg) {
+      if (!mounted) return;
+    });
   }
 
   @override
@@ -99,15 +92,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _countdownTimer?.cancel();
     _shakeController.dispose();
     _dropController.dispose();
+    _wsSub?.cancel();
     super.dispose();
   }
-
 
   void _initGame(double w, double h) {
     _gameWidth = w;
     _gameHeight = h;
     _colorIndex = 0;
     _score = 0;
+    _lastSentScore = -1;
     _movingSpeed = 180.0;
 
     final baseW = w * _initialWidth;
@@ -117,7 +111,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _spawnMovingBlock();
     _gameOver = false;
     _gameStarted = true;
-
     _startCountdown();
   }
 
@@ -129,13 +122,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
     _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
+      if (!mounted) { timer.cancel(); return; }
       setState(() => _countdownValue--);
-
       if (_countdownValue < 0) {
         timer.cancel();
         Future.delayed(const Duration(milliseconds: 700), () {
@@ -167,7 +155,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   void _tick(Timer t) {
     if (!mounted || _gameOver || _isCountingDown) return;
-
     final now = DateTime.now();
     final dt = now.difference(_lastTick).inMilliseconds / 1000.0;
     _lastTick = now;
@@ -175,7 +162,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     setState(() {
       _movingX += _movingDirection * _movingSpeed * dt;
       final movingPxWidth = _movingBlock.width * _gameWidth;
-
       if (_movingX < 0) {
         _movingX = 0;
         _movingDirection = 1;
@@ -199,10 +185,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final overlapRight = min(prevRight, curRight);
     final overlapPx = overlapRight - overlapLeft;
 
-    if (overlapPx <= 0) {
-      _triggerGameOver();
-      return;
-    }
+    if (overlapPx <= 0) { _triggerGameOver(); return; }
 
     final diff = (curLeft - prevLeft).abs();
     bool isPerfect = diff < 4.0;
@@ -235,14 +218,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       _movingSpeed = 180.0 + _score * 6.0;
     });
 
+    if (_score != _lastSentScore) {
+      _lastSentScore = _score;
+      GameService().sendScoreUpdate(_score);
+    }
+
     _spawnMovingBlock();
   }
 
   void _showPerfectText(String text) {
-    setState(() {
-      _perfectText = text;
-      _showPerfect = true;
-    });
+    setState(() { _perfectText = text; _showPerfect = true; });
     Future.delayed(const Duration(milliseconds: 800), () {
       if (mounted) setState(() => _showPerfect = false);
     });
@@ -252,11 +237,14 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _gameLoop?.cancel();
     _shakeController.forward(from: 0);
     setState(() => _gameOver = true);
+
+    GameService().sendGameOver(_score);
+
     Future.delayed(const Duration(milliseconds: 700), () {
       if (!mounted) return;
       final args =
           ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-      final String username = args?['username'] ?? 'Player';
+      final String username = args?['username'] ?? GameService().username ?? 'Player';
       Navigator.pushNamed(context, '/finish', arguments: {
         'username': username,
         'score': _score,
@@ -264,9 +252,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     });
   }
 
-  double _blockY(int stackIndex) {
-    return _gameHeight - (stackIndex + 1) * (_blockHeight + _blockGap) - 40;
-  }
+  double _blockY(int stackIndex) =>
+      _gameHeight - (stackIndex + 1) * (_blockHeight + _blockGap) - 40;
 
   double get _movingBlockY => _blockY(_stack.length);
 
@@ -306,9 +293,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               child: Stack(
                 children: [
                   Positioned(
-                    top: 16,
-                    left: 0,
-                    right: 0,
+                    top: 16, left: 0, right: 0,
                     child: Center(
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 200),
@@ -317,16 +302,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         child: Text(
                           '$_score',
                           key: ValueKey(_score),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 56,
                             fontWeight: FontWeight.w900,
                             color: AppColors.black,
                             height: 1,
                             shadows: [
-                              Shadow(
-                                blurRadius: 20,
-                                color: AppColors.gray,
-                              ),
+                              Shadow(blurRadius: 20, color: AppColors.gray),
                             ],
                           ),
                         ),
@@ -339,9 +321,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                       builder: (context, child) {
                         final shake = sin(_shakeAnim.value * pi * 6) * 8;
                         return Transform.translate(
-                          offset: Offset(shake, 0),
-                          child: child,
-                        );
+                            offset: Offset(shake, 0), child: child);
                       },
                       child: ClipRect(
                         child: Stack(
@@ -368,12 +348,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         ),
                       ),
                     ),
-
                   if (_showPerfect)
                     Positioned(
-                      top: h * 0.35,
-                      left: 0,
-                      right: 0,
+                      top: h * 0.35, left: 0, right: 0,
                       child: Center(
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(begin: 0.5, end: 1.0),
@@ -388,8 +365,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                               color: AppColors.containerBg,
                               borderRadius: BorderRadius.circular(30),
                               border: Border.all(
-                                color: AppColors.gray.withOpacity(0.6),
-                              ),
+                                  color: AppColors.gray.withOpacity(0.6)),
                             ),
                             child: Text(
                               _perfectText,
@@ -414,12 +390,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
-  // countdown overlay
-
   Widget _buildCountdownOverlay() {
     final isGo = _countdownValue <= 0;
     final displayText = isGo ? 'GO!' : '$_countdownValue';
-
     return Positioned.fill(
       child: IgnorePointer(
         child: Container(
@@ -427,14 +400,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           child: Center(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
-              transitionBuilder: (child, anim) {
-                return ScaleTransition(
-                  scale: Tween<double>(begin: 1.6, end: 1.0).animate(
-                    CurvedAnimation(parent: anim, curve: Curves.easeOut),
-                  ),
-                  child: FadeTransition(opacity: anim, child: child),
-                );
-              },
+              transitionBuilder: (child, anim) => ScaleTransition(
+                scale: Tween<double>(begin: 1.6, end: 1.0).animate(
+                    CurvedAnimation(parent: anim, curve: Curves.easeOut)),
+                child: FadeTransition(opacity: anim, child: child),
+              ),
               child: Text(
                 displayText,
                 key: ValueKey(displayText),
@@ -461,7 +431,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
-  //block widget
   Widget _buildBlock({
     required Block block,
     required double y,
@@ -472,12 +441,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }) {
     final left = overrideX ?? block.x * w;
     final width = block.width * w;
-
     return Positioned(
-      left: left,
-      top: y,
-      width: width,
-      height: _blockHeight,
+      left: left, top: y, width: width, height: _blockHeight,
       child: AnimatedBuilder(
         animation: _dropController,
         builder: (context, child) => child!,
@@ -486,9 +451,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           children: [
             ColorFiltered(
               colorFilter: ColorFilter.mode(
-                block.color.withOpacity(0.85),
-                BlendMode.modulate,
-              ),
+                  block.color.withOpacity(0.85), BlendMode.modulate),
               child: Image.asset('assets/images/block.png', fit: BoxFit.fill),
             ),
             if (isMoving)
@@ -509,9 +472,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: AppColors.gray.withOpacity(0.5),
-                    width: 2,
-                  ),
+                      color: AppColors.gray.withOpacity(0.5), width: 2),
                 ),
               ),
           ],

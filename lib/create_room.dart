@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'colors.dart';
+import 'game_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({super.key});
@@ -9,12 +10,50 @@ class CreateRoomScreen extends StatefulWidget {
 }
 
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
-  final TextEditingController _usernameController = TextEditingController(text: 'BattleJohn');
+  final TextEditingController _usernameController =
+      TextEditingController(text: 'BattleJohn');
+  bool _isLoading = false;
 
   @override
   void dispose() {
     _usernameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _createRoom() async {
+    final uname = _usernameController.text.trim();
+    if (uname.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter a username'),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final data = await GameService().createRoom(uname);
+      final roomId = data['roomId'].toString();
+
+      if (!mounted) return;
+      Navigator.pushNamed(
+        context,
+        '/lobby',
+        arguments: {
+          'username': uname,
+          'roomId': roomId,
+          'isHost': true,
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -25,7 +64,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         height: double.infinity,
         decoration: BoxDecoration(
           color: AppColors.background,
-          image: DecorationImage(
+          image: const DecorationImage(
             image: AssetImage('assets/images/background.png'),
             fit: BoxFit.cover,
           ),
@@ -38,18 +77,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context);
-                    },
-                    child: Icon(
-                      Icons.arrow_back_ios,
-                      color: AppColors.black,
-                      size: 32,
-                    ),
+                    onTap: () => Navigator.pop(context),
+                    child: const Icon(Icons.arrow_back_ios,
+                        color: AppColors.black, size: 32),
                   ),
                 ),
               ),
-              
               Expanded(
                 child: Center(
                   child: Container(
@@ -62,7 +95,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        const Text(
                           'CREATE ROOM',
                           style: TextStyle(
                             fontSize: 21,
@@ -71,9 +104,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             letterSpacing: 1.5,
                           ),
                         ),
-                        
                         const SizedBox(height: 40),
-                        Align(
+                        const Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
                             'USERNAME',
@@ -85,14 +117,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             ),
                           ),
                         ),
-                        
                         const SizedBox(height: 8),
                         TextField(
                           controller: _usernameController,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: AppColors.gray,
-                          ),
+                          style: const TextStyle(
+                              fontSize: 16, color: AppColors.gray),
                           decoration: InputDecoration(
                             filled: true,
                             fillColor: AppColors.background,
@@ -101,37 +130,15 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                               borderSide: BorderSide.none,
                             ),
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
+                                horizontal: 16, vertical: 16),
                             hintText: 'Enter username',
                             hintStyle: TextStyle(
-                              color: AppColors.gray.withOpacity(0.5),
-                            ),
+                                color: AppColors.gray.withOpacity(0.5)),
                           ),
                         ),
-                        
                         const SizedBox(height: 40),
                         GestureDetector(
-                          onTap: () {
-                            if (_usernameController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Please enter a username'),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              return;
-                            }
-                            Navigator.pushNamed(
-                              context,
-                              '/lobby',
-                              arguments: {
-                                'username': _usernameController.text.trim(),
-                                'isHost': true,
-                              },
-                            );
-                          },
+                          onTap: _isLoading ? null : _createRoom,
                           child: Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -139,16 +146,26 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                               color: AppColors.background,
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Text(
-                              'CREATE',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.gray,
-                                letterSpacing: 1.5,
-                              ),
-                            ),
+                            child: _isLoading
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.gray),
+                                    ),
+                                  )
+                                : const Text(
+                                    'CREATE',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.gray,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
