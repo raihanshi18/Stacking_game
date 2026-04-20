@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 import 'home.dart';
 import 'create_room.dart';
 import 'lobby_screen.dart';
@@ -9,12 +11,16 @@ import 'waiting_screen.dart';
 import 'finish_screen.dart';
 import 'game_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await dotenv.load(fileName: ".env");
+
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
   runApp(const MyApp());
 }
 
@@ -30,7 +36,7 @@ class MyApp extends StatelessWidget {
         primarySwatch: Colors.pink,
         textTheme: GoogleFonts.pressStart2pTextTheme(),
       ),
-      home: const HomeScreen(),
+      initialRoute: '/home',
       routes: {
         '/home': (context) => const HomeScreen(),
         '/create-room': (context) => const CreateRoomScreen(),

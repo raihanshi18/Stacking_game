@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class GameService {
-  static const String _serverIp = '192.168.1.7';
-  static const int _serverPort = 3000;
+  static String get _serverIp => dotenv.env['SERVER_IP'] ?? '';
+  static String get _serverPort => dotenv.env['SERVER_PORT'] ?? '3000';
 
   static String get httpBase => 'http://$_serverIp:$_serverPort';
   static String get wsBase => 'ws://$_serverIp:$_serverPort';
@@ -40,6 +41,7 @@ class GameService {
       body: jsonEncode({'username': uname}),
     );
     final data = jsonDecode(res.body);
+
     if (res.statusCode == 200 || res.statusCode == 201) {
       roomId = data['roomId'].toString();
       playerId = data['playerId'];
@@ -57,6 +59,7 @@ class GameService {
       body: jsonEncode({'username': uname, 'roomId': rId}),
     );
     final data = jsonDecode(res.body);
+
     if (res.statusCode == 200) {
       roomId = rId;
       playerId = data['playerId'];
@@ -75,9 +78,12 @@ class GameService {
       (raw) {
         try {
           final msg = jsonDecode(raw) as Map<String, dynamic>;
+
           if (msg['type'] == 'GAME_OVER') {
-            lastLeaderboard = List<Map<String, dynamic>>.from(msg['leaderboard'] ?? []);
+            lastLeaderboard =
+                List<Map<String, dynamic>>.from(msg['leaderboard'] ?? []);
           }
+
           _streamController.add(msg);
         } catch (_) {}
       },
